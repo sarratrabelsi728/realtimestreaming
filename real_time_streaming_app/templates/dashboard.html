@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Dashboard Temps Réel - ClickHouse Analytics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+        }
+
+        .stat-card h3 {
+            color: #667eea;
+            font-size: 0.9em;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+            letter-spacing: 1px;
+        }
+
+        .stat-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .stat-label {
+            color: #999;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        .actions-section {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .actions-section h2 {
+            color: #333;
+            margin-bottom: 25px;
+            font-size: 1.5em;
+        }
+
+        .actions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .action-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            transition: transform 0.3s;
+        }
+
+        .action-card:hover {
+            transform: scale(1.05);
+        }
+
+        .action-icon {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .action-count {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .action-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+
+        .chart-container h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+        }
+
+        .events-table {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #667eea;
+            color: white;
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+        }
+
+        td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+        }
+
+        tr:hover {
+            background: #f8f9fa;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-live {
+            background: #4caf50;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .badge-click { background: #e3f2fd; color: #1976d2; }
+        .badge-login { background: #e8f5e9; color: #388e3c; }
+        .badge-logout { background: #fff3e0; color: #f57c00; }
+        .badge-view { background: #e1f5fe; color: #0288d1; }
+        .badge-purchase { background: #f3e5f5; color: #7b1fa2; }
+        .badge-primary { background: #e3f2fd; color: #1976d2; }
+
+        .last-update {
+            text-align: center;
+            color: white;
+            margin-top: 20px;
+            font-size: 0.9em;
+        }
+
+        @media (max-width: 768px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            h1 {
+                font-size: 1.8em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📊 Dashboard Analytics - ClickHouse Temps Réel</h1>
+            <p class="subtitle">
+                <span class="status-indicator status-live"></span>
+                Mise à jour automatique toutes les 2 secondes
+            </p>
+        </header>
+
+        <!-- Statistiques principales -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>📈 Total Événements</h3>
+                <div class="stat-value" id="totalEvents">0</div>
+                <div class="stat-label">Tous les temps</div>
+            </div>
+            <div class="stat-card">
+                <h3>🔥 Aujourd'hui</h3>
+                <div class="stat-value" id="todayEvents">0</div>
+                <div class="stat-label">Dernières 24h</div>
+            </div>
+            <div class="stat-card">
+                <h3>⚡ Type Principal</h3>
+                <div class="stat-value" id="topEventType">-</div>
+                <div class="stat-label">Le plus fréquent</div>
+            </div>
+            <div class="stat-card">
+                <h3>👥 Utilisateurs</h3>
+                <div class="stat-value" id="uniqueUsers">-</div>
+                <div class="stat-label">Actifs</div>
+            </div>
+        </div>
+
+        <!-- Section Actions Utilisateur -->
+        <div class="actions-section">
+            <h2>🎯 Actions Utilisateur</h2>
+            <div class="actions-grid">
+                <div class="action-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                    <div class="action-icon">🖱️</div>
+                    <div class="action-count" id="clickCount">0</div>
+                    <div class="action-label">Clicks</div>
+                </div>
+                <div class="action-card" style="background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);">
+                    <div class="action-icon">🔓</div>
+                    <div class="action-count" id="loginCount">0</div>
+                    <div class="action-label">Connexions</div>
+                </div>
+                <div class="action-card" style="background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);">
+                    <div class="action-icon">🔒</div>
+                    <div class="action-count" id="logoutCount">0</div>
+                    <div class="action-label">Déconnexions</div>
+                </div>
+                <div class="action-card" style="background: linear-gradient(135deg, #2196f3 0%, #1976d2 100%);">
+                    <div class="action-icon">👁️</div>
+                    <div class="action-count" id="viewCount">0</div>
+                    <div class="action-label">Pages Vues</div>
+                </div>
+                <div class="action-card" style="background: linear-gradient(135deg, #9c27b0 0%, #7b1fa2 100%);">
+                    <div class="action-icon">🛒</div>
+                    <div class="action-count" id="purchaseCount">0</div>
+                    <div class="action-label">Achats</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Graphiques -->
+        <div class="charts-grid">
+            <div class="chart-container">
+                <h2>📊 Événements par Type</h2>
+                <canvas id="eventsChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h2>⏰ Activité par Heure</h2>
+                <canvas id="hourlyChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Tableau des derniers événements -->
+        <div class="events-table">
+            <h2>🕐 Derniers Événements</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Type</th>
+                        <th>Action</th>
+                        <th>Utilisateur</th>
+                        <th>Date/Heure</th>
+                        <th>Détails</th>
+                    </tr>
+                </thead>
+                <tbody id="eventsTableBody">
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: #999;">
+                            Chargement des données...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="last-update">
+            Dernière mise à jour : <span id="lastUpdate">-</span>
+        </div>
+    </div>
+
+    <script>
+        let eventsChart, hourlyChart;
+        let socket = new WebSocket("ws://127.0.0.1:8000/ws/stats/");
+
+        // Connexion WebSocket
+        socket.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            updateDashboard(data);
+        };
+
+        socket.onerror = function(error) {
+            console.log("❌ WebSocket Error:", error);
+        };
+
+        socket.onclose = function() {
+            console.log("🔌 WebSocket Closed - Tentative de reconnexion...");
+            setTimeout(() => {
+                socket = new WebSocket("ws://127.0.0.1:8000/ws/stats/");
+            }, 3000);
+        };
+
+        // Chargement initial des données
+        async function loadStats() {
+            try {
+                const response = await fetch("/api/stats/");
+                const res = await response.json();
+
+                if (res.status === "success") {
+                    updateDashboard(res.stats);
+                }
+            } catch (error) {
+                console.error("❌ Erreur chargement:", error);
+            }
+        }
+
+        // Fonction pour obtenir le badge approprié selon le type d'action
+        function getActionBadge(eventType) {
+            const type = eventType.toLowerCase();
+            if (type.includes('click')) return 'badge-click';
+            if (type.includes('login')) return 'badge-login';
+            if (type.includes('logout')) return 'badge-logout';
+            if (type.includes('view') || type.includes('page')) return 'badge-view';
+            if (type.includes('purchase') || type.includes('buy')) return 'badge-purchase';
+            return 'badge-primary';
+        }
+
+        // Mise à jour du dashboard
+        function updateDashboard(stats) {
+            // Mise à jour des cartes statistiques
+            document.getElementById('totalEvents').textContent = stats.total || 0;
+            
+            let todayTotal = 0;
+            if (stats.recent) {
+                todayTotal = Object.values(stats.recent).reduce((a, b) => a + b, 0);
+            }
+            document.getElementById('todayEvents').textContent = todayTotal;
+
+            // Type d'événement principal
+            if (stats.by_type) {
+                const topType = Object.entries(stats.by_type)
+                    .sort((a, b) => b[1] - a[1])[0];
+                document.getElementById('topEventType').textContent = 
+                    topType ? topType[0] : '-';
+            }
+
+            // Mise à jour des compteurs d'actions
+            if (stats.by_type) {
+                let clicks = 0, logins = 0, logouts = 0, views = 0, purchases = 0;
+                
+                Object.entries(stats.by_type).forEach(([type, count]) => {
+                    const typeLower = type.toLowerCase();
+                    if (typeLower.includes('click')) clicks += count;
+                    if (typeLower.includes('login')) logins += count;
+                    if (typeLower.includes('logout')) logouts += count;
+                    if (typeLower.includes('view') || typeLower.includes('page')) views += count;
+                    if (typeLower.includes('purchase') || typeLower.includes('buy')) purchases += count;
+                });
+
+                document.getElementById('clickCount').textContent = clicks;
+                document.getElementById('loginCount').textContent = logins;
+                document.getElementById('logoutCount').textContent = logouts;
+                document.getElementById('viewCount').textContent = views;
+                document.getElementById('purchaseCount').textContent = purchases;
+            }
+
+            // Graphique par type
+            if (stats.by_type) {
+                const labels = Object.keys(stats.by_type);
+                const values = Object.values(stats.by_type);
+
+                if (!eventsChart) {
+                    eventsChart = new Chart(document.getElementById("eventsChart"), {
+                        type: "bar",
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: "Nombre d'événements",
+                                data: values,
+                                backgroundColor: [
+                                    'rgba(102, 126, 234, 0.8)',
+                                    'rgba(118, 75, 162, 0.8)',
+                                    'rgba(76, 175, 80, 0.8)',
+                                    'rgba(255, 152, 0, 0.8)',
+                                    'rgba(244, 67, 54, 0.8)',
+                                    'rgba(33, 150, 243, 0.8)',
+                                    'rgba(156, 39, 176, 0.8)'
+                                ],
+                                borderWidth: 0,
+                                borderRadius: 10
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                y: { 
+                                    beginAtZero: true,
+                                    ticks: { stepSize: 1 }
+                                }
+                            }
+                        }
+                    });
+                } else {
+                    eventsChart.data.labels = labels;
+                    eventsChart.data.datasets[0].data = values;
+                    eventsChart.update();
+                }
+            }
+
+            // Graphique par heure
+            if (stats.hourly && stats.hourly.length > 0) {
+                const hours = stats.hourly.map(h => h.hour + 'h');
+                const counts = stats.hourly.map(h => h.count);
+
+                if (!hourlyChart) {
+                    hourlyChart = new Chart(document.getElementById("hourlyChart"), {
+                        type: "line",
+                        data: {
+                            labels: hours,
+                            datasets: [{
+                                label: "Événements par heure",
+                                data: counts,
+                                borderColor: 'rgba(102, 126, 234, 1)',
+                                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                                borderWidth: 3,
+                                fill: true,
+                                tension: 0.4,
+                                pointRadius: 5,
+                                pointHoverRadius: 7
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: true,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                y: { 
+                                    beginAtZero: true,
+                                    ticks: { stepSize: 1 }
+                                }
+                            }
+                        }
+                    });
+                } else {
+                    hourlyChart.data.labels = hours;
+                    hourlyChart.data.datasets[0].data = counts;
+                    hourlyChart.update();
+                }
+            }
+
+            // Tableau des derniers événements
+            if (stats.last_events) {
+                const tbody = document.getElementById('eventsTableBody');
+                tbody.innerHTML = '';
+
+                stats.last_events.forEach(event => {
+                    const row = tbody.insertRow();
+                    const badgeClass = getActionBadge(event.event_type);
+                    
+                    row.innerHTML = `
+                        <td><strong>#${event.event_id}</strong></td>
+                        <td><span class="badge ${badgeClass}">${event.event_type}</span></td>
+                        <td>${getActionIcon(event.event_type)}</td>
+                        <td>👤 User ${event.user_id}</td>
+                        <td>${event.event_time}</td>
+                        <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis;">
+                            <small>${event.properties}</small>
+                        </td>
+                    `;
+                });
+            }
+
+            // Dernière mise à jour
+            document.getElementById('lastUpdate').textContent = 
+                new Date().toLocaleTimeString('fr-FR');
+        }
+
+        // Obtenir l'icône appropriée selon le type d'action
+        function getActionIcon(eventType) {
+            const type = eventType.toLowerCase();
+            if (type.includes('click')) return '🖱️';
+            if (type.includes('login')) return '🔓';
+            if (type.includes('logout')) return '🔒';
+            if (type.includes('view') || type.includes('page')) return '👁️';
+            if (type.includes('purchase') || type.includes('buy')) return '🛒';
+            return '⚡';
+        }
+
+        // Rafraîchissement automatique
+        setInterval(loadStats, 2000);
+        loadStats();
+    </script>
+</body>
+</html>
